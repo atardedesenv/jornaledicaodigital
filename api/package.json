@@ -1,0 +1,21 @@
+{
+  "name": "jornaledicaodigital-api",
+  "version": "1.0.0",
+  "description": "API da Edição Digital A TARDE (Express): login do assinante no Holos e acesso ao leitor mFlip",
+  "main": "src/servidor.js",
+  "scripts": {
+    "start": "node src/servidor.js",
+    "diagnostico": "node src/diagnostico.js",
+    "testar-banco": "node src/testar-banco.js"
+  },
+  "dependencies": {
+    "dotenv": "16.4.5",
+    "express": "4.22.3",
+    "jsonwebtoken": "9.0.2",
+    "pg": "8.13.1"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=18"
+  }
+}

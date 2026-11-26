@@ -1,0 +1,6 @@
+node_modules/
+.env
+api/dados/
+web/dist/
+# Copia das classes Java de referencia (contem credenciais)
+referencia/

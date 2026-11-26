@@ -1,0 +1,127 @@
+# jornaledicaodigital — Edição Digital A TARDE
+
+Nova tela de acesso da Edição Digital (substitui http://edicaodigital.atarde.com.br/), com a mesma stack do `atarde-acesso`:
+
+- **api/**: Node.js 18+ e Express 4, com JWT (`jsonwebtoken`) e configuração no `.env` (`dotenv`)
+- **web/**: React 18, Tailwind 3 e ícones Lucide. O esbuild gera um único `dist/index.html`, servido pela própria API
+
+Não há Java nem jars: a API chama direto os mesmos serviços que `Holos.java` e `AutenticacaoUtil.java` usam.
+
+```
+Navegador ──► api (Express :3010)
+                │ 1. POST {HOLOS_URL}/login            usuário de serviço → Bearer token (reaproveitado até vencer)
+                │ 2. POST {HOLOS_URL}/graphql          query loginPortal(login, senha) → numeroDoContrato
+                │ 3. SOAP CustomerWS.generateMapToken  user = login, expiry_minutes = 1440 → chave
+                └─► leitor: LEITOR_URL + chave
+```
+
+## Como rodar
+
+```bat
+cd web
+npm install
+npm run build
+
+cd ..\api
+copy env.exemplo .env
+rem edite o .env: JWT_SEGREDO, HOLOS_USUARIO, HOLOS_SENHA...
+npm install
+npm run diagnostico   & rem testa Holos e mFlip com um assinante real
+npm start
+```
+
+Abra http://localhost:3010.
+
+**Sem acesso à Holos (só para desenvolvimento):** use `MODO_AUTENTICACAO=simulado` e `USUARIOS_SIMULADOS=teste@atarde.com.br:teste123`.
+
+### `npm run diagnostico`
+
+Executa cada etapa separadamente e mostra qual falhou:
+
+1. Token do usuário de serviço na Holos (`/login`).
+2. `loginPortal` com um login e senha de assinante, digitados no terminal. A senha não aparece na tela.
+3. `generateMapToken` no mFlip, mostrando a URL final do leitor.
+
+## Banco PostgreSQL (edicaodigital)
+
+No `api\.env`:
+
+```
+DATABASE_URL=postgres://USUARIO:SENHA@SERVIDOR:5432/edicaodigital
+DATABASE_SCHEMA=public
+```
+
+Na senha, caracteres especiais precisam ser codificados: `@`→`%40`, `#`→`%23`, `:`→`%3A`, `/`→`%2F`, `%`→`%25`.
+Teste com `npm run testar-banco`. Ele mostra o banco, o usuário e as tabelas visíveis, ou o motivo da falha.
+
+No código, use `src/db.js`, sempre com parâmetros:
+
+```js
+const db = require('./db');
+const { rows } = await db.query('SELECT * FROM capas WHERE data = $1', [data]);
+```
+
+## Equivalência com o código Java
+
+| Java (servicoatarde) | Node (api/src) |
+| --- | --- |
+| `Holos.validarToken()` | `holos.obterToken()` |
+| `Holos.autenticarLogin(usuario)` / `AutenticacaoUtil.autenticar(...)` | `holos.autenticar(login, senha)` |
+| `Holos.alterarLogin(usuario)` | `holos.alterarSenha(login, atual, nova)` |
+| `AutenticacaoUtil.gerarToken(usuario)` (CustomerWS SOAP) | `mflip.gerarToken(login)` |
+| `URL_MAVEN + token` | `GET /api/edicao/acesso` → `LEITOR_URL + chave` |
+
+Diferenças propositais em relação ao Java:
+
+- **Certificado TLS verificado:** o certificado da Holos é conferido normalmente; o Java aceitava qualquer certificado.
+- **Sem injeção na consulta:** login e senha são escapados antes de entrar no GraphQL. O Java colava os valores direto, o que permite injeção.
+- **Senha fora do código:** a senha do usuário de serviço da Holos fica no `.env`.
+- **Sem o login fixo `SUPORTE`:** o atalho que existe em `AutenticacaoUtil.autenticar` não foi reproduzido.
+
+## Fluxo de login e token
+
+1. A tela envia usuário e senha para `POST /api/auth/login`.
+2. A API confere o assinante na Holos e pede a chave do leitor ao mFlip.
+3. A API devolve um JWT (HS256), com a chave do leitor **cifrada** (AES-256-GCM).
+4. A tela usa esse token uma única vez, em memória: chama `GET /api/edicao/acesso` e vai para o leitor mFlip (`LEITOR_URL + chave`).
+5. **Nada fica guardado no navegador.** Quem volta do leitor, pela seta "voltar", por `/sair` ou abrindo a página de novo, precisa digitar a senha outra vez.
+   "Lembrar-me" guarda só o usuário, nunca a senha nem o token.
+
+A chave do mFlip vale `MFLIP_EXPIRA_MINUTOS` (1440 min = 24 h). Sair do nosso login não invalida essa chave: a sessão dentro do leitor é controlada pelo mFlip.
+
+### Voltar ao login quando o assinante sair do leitor
+
+A página **`/sair`** (ex.: `https://edicaodigital.atarde.com.br/sair`) mostra a tela de login com o aviso "Você saiu da Edição Digital". `?sair` no endereço principal faz o mesmo.
+
+Quem decide para onde o botão "Sair" do leitor leva é o mFlip, não esta aplicação. Peça ao suporte do mFlip, ou configure no painel da editora, que a **URL de logout/retorno** da publicação `editoraatarde` seja esse endereço `/sair`.
+
+Proteções:
+
+- Bloqueio de 15 minutos após 5 erros de login (por usuário e IP).
+- A mesma mensagem para usuário inexistente, senha errada e assinatura inativa.
+- A senha nunca vai para os logs.
+
+## Rotas da API
+
+| Rota | Login | O que faz |
+| --- | --- | --- |
+| `GET /api/edicao/hoje` | não | Data da edição, URL da capa e links comerciais |
+| `POST /api/auth/login` | não | `{login, senha, lembrar}` → `{token, usuario}` |
+| `GET /api/auth/eu` | sim | Confere se o token ainda vale |
+| `GET /api/edicao/acesso` | sim | `{url}` do leitor mFlip |
+| `POST /api/conta/esqueci-senha` | não | `{usuario}` (máx. 50) |
+| `POST /api/conta/alterar-senha` | não | Holos `alteraSenhaAssinante` |
+| `POST /api/conta/obter-senha` | não | `{nome (100), cpfCnpj (14, com DV), telefone (20), email (50)}` |
+
+## Pendências
+
+- **Esqueci a senha:** a Holos tem `esqueceuSenhaAssinante`, mas ela troca a senha e devolve a nova para quem chamou. Não vou ligá-la enquanto não ficar definido quem avisa o assinante: se ninguém avisar, ele perde o acesso. E a nova senha não pode aparecer para quem pediu na tela, porque qualquer pessoa poderia redefinir a senha de outro assinante. Por enquanto, esses pedidos e os de "obter senha" ficam em `api/dados/solicitacoes.jsonl`, que contém dados pessoais.
+- **Capa do dia:** preencha `CAPA_URL`.
+- **App Android:** troque `APP_ANDROID_URL` pelo link direto.
+- **Pastas antigas:** `ponte-java/` não é mais usada e pode ser apagada. `referencia/` só serviu para leitura; ela tem credenciais, já está fora do Git e também pode ser apagada.
+
+## Produção
+
+- Publique atrás de HTTPS. Se o mFlip aceitar, use `https://` em `LEITOR_URL` e `MFLIP_WSDL_URL`.
+- Gere um `JWT_SEGREDO` aleatório e longo e não versione o `.env`.
+- Troque a senha do usuário de serviço da Holos: hoje ela está gravada no código Java.
