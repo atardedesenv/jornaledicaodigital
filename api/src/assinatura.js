@@ -26,7 +26,9 @@ async function servico(nome, fn) {
   } catch (e) {
     if (e instanceof ErroHttp) throw e;
     console.error(`[${nome}] ${e.message}`);
-    throw new ErroHttp(503, INDISPONIVEL);
+    const erro = new ErroHttp(503, INDISPONIVEL);
+    erro.causa = e.message; // detalhe para o holos_logs
+    throw erro;
   }
 }
 
@@ -52,12 +54,29 @@ async function autenticar(login, senha) {
 async function alterarSenha(login, senhaAtual, novaSenha) {
   if (config.modo === 'simulado') {
     const esperada = config.simulados.get(login.toLowerCase());
-    if (esperada === undefined || !iguais(esperada, senhaAtual)) return { alterada: false };
+    if (esperada === undefined || !iguais(esperada, senhaAtual)) {
+      return { alterada: false, mensagem: 'Simulado: usuário ou senha atual inválidos' };
+    }
     config.simulados.set(login.toLowerCase(), novaSenha);
-    return { alterada: true };
+    return { alterada: true, mensagem: 'Simulado: senha alterada com sucesso' };
   }
-  const alterada = await servico('holos', () => holos.alterarSenha(login, senhaAtual, novaSenha));
-  return { alterada };
+  return servico('holos', () => holos.alterarSenha(login, senhaAtual, novaSenha));
 }
 
-module.exports = { autenticar, alterarSenha };
+/**
+ * Esqueci a senha: a Holos gera e grava uma senha nova.
+ * Falha de rede/servico e lancada (vira 503); "nao encontrado" volta com novaSenha null.
+ * @returns {Promise<{novaSenha: string|null, mensagem: string}>}
+ */
+async function esqueceuSenha(login) {
+  if (config.modo === 'simulado') {
+    const chave = login.toLowerCase();
+    if (!config.simulados.has(chave)) return { novaSenha: null, mensagem: 'Simulado: usuário não encontrado' };
+    const novaSenha = crypto.randomBytes(4).toString('hex');
+    config.simulados.set(chave, novaSenha);
+    return { novaSenha, mensagem: 'Simulado: senha alterada com sucesso' };
+  }
+  return holos.esqueceuSenha(login);
+}
+
+module.exports = { autenticar, alterarSenha, esqueceuSenha };

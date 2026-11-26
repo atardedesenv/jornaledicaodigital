@@ -43,7 +43,9 @@ async function api(metodo, caminho, corpo, tokenExplicito) {
   try {
     r = await fetch(API + caminho, { method: metodo, headers, body: corpo === undefined ? undefined : JSON.stringify(corpo) });
   } catch (e) {
-    throw new ErroApi('Sem conexão com o servidor. Verifique sua internet e tente de novo.', 0);
+    throw new ErroApi(window.location.protocol === 'file:'
+      ? 'Abra a Edição Digital pelo endereço do servidor (ex.: http://localhost:3010), não pelo arquivo index.html.'
+      : 'O servidor da Edição Digital não respondeu. Recarregue a página e tente de novo; se continuar, avise a Central de Assinaturas.', 0);
   }
   const dados = await r.json().catch(() => ({}));
   if (r.status === 401 && caminho !== '/auth/login' && !caminho.startsWith('/conta/')) {

@@ -6,6 +6,11 @@ const config = require('./config');
 const { tratarErro } = require('./util');
 const auth = require('./rotas/auth');
 
+// Um erro inesperado e registrado no console, sem derrubar o servidor
+// (antes, a tela so mostraria "Sem conexão com o servidor").
+process.on('unhandledRejection', (e) => console.error('[erro nao tratado]', e));
+process.on('uncaughtException', (e) => console.error('[excecao nao tratada]', e));
+
 const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', 'loopback');

@@ -70,6 +70,8 @@ module.exports = {
   // PostgreSQL do banco edicaodigital (opcional: vazio = API roda sem banco)
   databaseUrl: txt('DATABASE_URL'),
   databaseSchema: txt('DATABASE_SCHEMA', 'public'),
+  // Usuario com INSERT em public.holos_logs (opcional; vazio = usa DATABASE_URL)
+  databaseUrlEscrita: txt('DATABASE_URL_ESCRITA'),
   // Capa vinda do banco (regra do site antigo)
   jornalId: Number(process.env.JORNAL_ID || 1),
   capaBaseUrl: txt('CAPA_BASE_URL', 'http://fw.atarde.com.br/edicaodigital/'),

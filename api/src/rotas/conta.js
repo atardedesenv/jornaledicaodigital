@@ -1,14 +1,14 @@
 // Fluxos secundarios de conta: esqueci a senha, alterar senha e "sou assinante, mas nao tenho senha".
 //
-// A classe de referencia nao traz esses servicos. Por isso:
-//  - alterar senha confere a senha atual pelo mesmo login e chama a ponte (/alterar-senha);
-//  - esqueci e obter senha ficam registrados em dados/solicitacoes.jsonl para a Central de Assinaturas
-//    tratar. Troque registrarSolicitacao() pela rotina real (e-mail, CRM, sistema de assinaturas).
+//  - esqueci a senha: Holos esqueceuSenhaAssinante + registro em public.holos_logs;
+//  - alterar senha: Holos alteraSenhaAssinante;
+//  - obter senha: fica registrado em dados/solicitacoes.jsonl para a Central de Assinaturas tratar.
 const fs = require('fs');
 const path = require('path');
 const express = require('express');
 const config = require('../config');
 const assinatura = require('../assinatura');
+const holosLog = require('../holosLog');
 const { criarLimitador } = require('../limitador');
 const { ErroHttp, rota, texto, senhaDe, validar, obrig, max, primeiro, ipDe } = require('../util');
 
@@ -53,13 +53,35 @@ function limitar(req, tipo) {
   limitador.falhou(chave);
 }
 
+// Esqueci a senha: a Holos gera e grava uma senha nova (esqueceuSenhaAssinante) e o resultado
+// fica em public.holos_logs (operacao, email, novasenha, mensagem). A senha nunca vai para a tela.
 r.post('/esqueci-senha', rota(async (req, res) => {
-  const usuario = texto(req.body.usuario).toLowerCase();
+  const usuario = texto(req.body.usuario);
   validar({ usuario: primeiro(obrig(usuario, 'o usuário'), max(usuario, 50, 'Usuário')) });
   limitar(req, 'esqueci');
-  await registrarSolicitacao('esqueci-senha', { usuario }, req);
-  // Mesma resposta exista ou nao o usuario, para nao revelar quem e assinante
-  res.json({ mensagem: 'Pedido recebido. Se o usuário for de um assinante, enviaremos as instruções para o e-mail cadastrado.' });
+
+  let resultado;
+  try {
+    resultado = await assinatura.esqueceuSenha(usuario);
+  } catch (e) {
+    resultado = { novaSenha: null, mensagem: `Erro: ${e.message}`, falhaServico: true };
+  }
+  await holosLog.registrar({
+    operacao: 'esqueceu a senha',
+    email: usuario,
+    novaSenha: resultado.novaSenha,
+    mensagem: resultado.mensagem,
+  });
+  console.info(`[conta] esqueci a senha (${usuario}): ${resultado.novaSenha ? 'senha alterada' : resultado.mensagem}`);
+
+  if (resultado.falhaServico) {
+    throw new ErroHttp(503, 'O serviço de assinaturas não respondeu. Tente de novo em instantes ou ligue (71) 2886-1613.');
+  }
+  if (!resultado.novaSenha) {
+    throw new ErroHttp(422, 'Não foi possível redefinir a senha desse usuário. Confira o usuário ou ligue (71) 2886-1613.',
+      { usuario: 'Não foi possível redefinir a senha desse usuário.' });
+  }
+  res.json({ mensagem: 'Sua senha foi redefinida. Para receber a nova senha, fale com a Central de Assinaturas: (71) 2886-1613.' });
 }));
 
 r.post('/alterar-senha', rota(async (req, res) => {
@@ -79,7 +101,21 @@ r.post('/alterar-senha', rota(async (req, res) => {
 
   const chave = `${usuario.toLowerCase()}|${ipDe(req)}`;
   if (limitador.bloqueado(chave)) throw new ErroHttp(429, 'Muitas tentativas sem sucesso. Tente de novo mais tarde.');
-  const r2 = await assinatura.alterarSenha(usuario, senhaAtual, novaSenha);
+  // Troca na Holos e registra em public.holos_logs (operacao "alteração"), com sucesso ou erro
+  let r2;
+  try {
+    r2 = await assinatura.alterarSenha(usuario, senhaAtual, novaSenha);
+  } catch (e) {
+    await holosLog.registrar({
+      operacao: 'alteração', email: usuario, senhaAntiga: senhaAtual, novaSenha,
+      mensagem: `Erro: ${e.causa || e.message}`,
+    });
+    throw e;
+  }
+  await holosLog.registrar({
+    operacao: 'alteração', email: usuario, senhaAntiga: senhaAtual, novaSenha, mensagem: r2.mensagem,
+  });
+  console.info(`[conta] alteração de senha (${usuario}): ${r2.mensagem}`);
   if (!r2.alterada) {
     limitador.falhou(chave);
     throw new ErroHttp(401, 'Usuário ou senha atual inválidos.', { senhaAtual: 'Usuário ou senha atual inválidos.' });

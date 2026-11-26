@@ -1,4 +1,4 @@
-# jornaledicaodigital — Edição Digital A TARDE
+# Edição Digital A TARDE
 
 Nova tela de acesso da Edição Digital (substitui http://edicaodigital.atarde.com.br/), com a mesma stack do `atarde-acesso`:
 
@@ -109,13 +109,21 @@ Proteções:
 | `POST /api/auth/login` | não | `{login, senha, lembrar}` → `{token, usuario}` |
 | `GET /api/auth/eu` | sim | Confere se o token ainda vale |
 | `GET /api/edicao/acesso` | sim | `{url}` do leitor mFlip |
-| `POST /api/conta/esqueci-senha` | não | `{usuario}` (máx. 50) |
-| `POST /api/conta/alterar-senha` | não | Holos `alteraSenhaAssinante` |
+| `POST /api/conta/esqueci-senha` | não | `{usuario}` (máx. 50) → Holos `esqueceuSenhaAssinante` + `public.holos_logs` |
+| `POST /api/conta/alterar-senha` | não | Holos `alteraSenhaAssinante` + `public.holos_logs` |
 | `POST /api/conta/obter-senha` | não | `{nome (100), cpfCnpj (14, com DV), telefone (20), email (50)}` |
 
 ## Pendências
 
-- **Esqueci a senha:** a Holos tem `esqueceuSenhaAssinante`, mas ela troca a senha e devolve a nova para quem chamou. Não vou ligá-la enquanto não ficar definido quem avisa o assinante: se ninguém avisar, ele perde o acesso. E a nova senha não pode aparecer para quem pediu na tela, porque qualquer pessoa poderia redefinir a senha de outro assinante. Por enquanto, esses pedidos e os de "obter senha" ficam em `api/dados/solicitacoes.jsonl`, que contém dados pessoais.
+- **Esqueci a senha:** chama `esqueceuSenhaAssinante` na Holos. A Holos gera e grava uma senha nova, que **não é enviada por e-mail nem mostrada na tela**. Cada tentativa fica em `public.holos_logs`, com operação `esqueceu a senha`, o e-mail, a nova senha e a mensagem de sucesso ou erro. O assinante é orientado a ligar para a Central, que consulta essa tabela.
+- **Alterar senha:** chama `alteraSenhaAssinante` na Holos e grava em `public.holos_logs` a operação `alteração`, com login, senha antiga, senha nova e a mensagem de sucesso ou erro.
+
+  A senha antiga precisa da coluna `senha_antiga`. Sem ela, o log é gravado sem a senha antiga:
+
+  ```sql
+  ALTER TABLE public.holos_logs ADD COLUMN IF NOT EXISTS senha_antiga VARCHAR(30);
+  ```
+- **Obter senha:** os pedidos ficam em `api/dados/solicitacoes.jsonl`, que contém dados pessoais.
 - **Capa do dia:** preencha `CAPA_URL`.
 - **App Android:** troque `APP_ANDROID_URL` pelo link direto.
 - **Pastas antigas:** `ponte-java/` não é mais usada e pode ser apagada. `referencia/` só serviu para leitura; ela tem credenciais, já está fora do Git e também pode ser apagada.

@@ -3,6 +3,7 @@
 //   validarToken()      POST {HOLOS_URL}/login     {"usuario","senha"}  -> {"token"} -> "Bearer <token>"
 //   autenticarLogin()   POST {HOLOS_URL}/graphql   query loginPortal(...)         -> numeroDoContrato
 //   alterarLogin()      POST {HOLOS_URL}/graphql   mutation alteraSenhaAssinante  -> numeroDoContrato
+//   esqueceuLogin()     POST {HOLOS_URL}/graphql   mutation esqueceuSenhaAssinante -> novaSenha
 //
 // Diferencas em relacao ao Java, por seguranca:
 //  - o certificado TLS e verificado (o Java aceitava qualquer certificado);
@@ -98,12 +99,33 @@ async function autenticar(login, senha) {
   };
 }
 
-/** Holos.alterarLogin(): troca a senha. @returns {Promise<boolean>} */
+/**
+ * Holos.alterarLogin(): troca a senha.
+ * @returns {Promise<{alterada: boolean, mensagem: string}>}
+ */
 async function alterarSenha(login, senhaAtual, novaSenha) {
   const r = await graphql(
     `mutation{\n  alteraSenhaAssinante(login:${str(login)},senhaAntiga:${str(senhaAtual)},\n  novaSenha:${str(novaSenha)}){\n    nomeRazaoSocial,\n    numeroDoContrato,\n    tipoPessoa,\n    codigoDaPessoa,\n    email\n  }\n}`);
   const dados = r?.data?.alteraSenhaAssinante;
-  return Boolean(dados && dados.numeroDoContrato !== null && dados.numeroDoContrato !== undefined);
+  if (dados && dados.numeroDoContrato !== null && dados.numeroDoContrato !== undefined) {
+    return { alterada: true, mensagem: 'Senha alterada com sucesso na Holos' };
+  }
+  const erro = Array.isArray(r?.errors) && r.errors[0]?.message;
+  return { alterada: false, mensagem: erro ? `Holos: ${erro}` : 'Holos não alterou a senha (usuário ou senha atual inválidos)' };
 }
 
-module.exports = { autenticar, alterarSenha, obterToken, ErroHolos, _limparCache: () => { tokenCache = null; } };
+/**
+ * Holos.esqueceuLogin(): a Holos gera e grava uma senha nova para o assinante.
+ * @returns {Promise<{novaSenha: string|null, mensagem: string}>}
+ */
+async function esqueceuSenha(login) {
+  const r = await graphql(` mutation{ esqueceuSenhaAssinante(login:${str(login)}){ novaSenha }} `);
+  const novaSenha = r?.data?.esqueceuSenhaAssinante?.novaSenha;
+  if (novaSenha === null || novaSenha === undefined || novaSenha === '') {
+    const erro = Array.isArray(r?.errors) && r.errors[0]?.message;
+    return { novaSenha: null, mensagem: erro ? `Holos: ${erro}` : 'Holos não gerou nova senha (usuário não encontrado ou inativo)' };
+  }
+  return { novaSenha: String(novaSenha), mensagem: 'Senha alterada com sucesso na Holos' };
+}
+
+module.exports = { autenticar, alterarSenha, esqueceuSenha, obterToken, ErroHolos, _limparCache: () => { tokenCache = null; } };
