@@ -75,6 +75,9 @@ module.exports = {
   // Capa vinda do banco (regra do site antigo)
   jornalId: Number(process.env.JORNAL_ID || 1),
   capaBaseUrl: txt('CAPA_BASE_URL', 'http://fw.atarde.com.br/edicaodigital/'),
+  // E-mail: servidor SMTP vem da tabela servidor_email (ativo = true)
+  emailSolicitacoes: txt('EMAIL_SOLICITACOES', 'carloscarv.matos@gmail.com'),
+  emailRemetente: txt('EMAIL_REMETENTE'), // usado se servidor_email nao tiver remetente
   corsOrigens: txt('CORS_ORIGENS').split(',').map((s) => s.trim()).filter(Boolean),
   // Tela React ja compilada (web/dist)
   pastaWeb: process.env.PASTA_WEB || path.join(__dirname, '..', '..', 'web', 'dist'),

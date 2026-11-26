@@ -513,15 +513,60 @@ function ModalAlterar({ fechar }) {
   );
 }
 
+/** Mascara de telefone: (71) 9999-9999 (fixo) ou (71) 99999-9999 (celular). */
+function mascaraTelefone(v) {
+  const d = v.replace(/\D/g, '').slice(0, 11);
+  if (d.length <= 2) return d.length ? `(${d}` : '';
+  if (d.length <= 6) return `(${d.slice(0, 2)}) ${d.slice(2)}`;
+  if (d.length <= 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
+  return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
+}
+
+/** E-mail: usuario@dominio.ext, sem espacos, sem pontos seguidos ou nas pontas. */
+const EMAIL_VALIDO = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/;
+function erroEmail(v) {
+  const e = v.trim();
+  if (!e) return 'Informe o e-mail.';
+  if (!EMAIL_VALIDO.test(e) || /\.\./.test(e) || /^\.|\.@|@\./.test(e)) return 'E-mail inválido. Ex.: nome@provedor.com.br';
+  return null;
+}
+function erroTelefone(v) {
+  const d = v.replace(/\D/g, '');
+  if (!d) return 'Informe o telefone.';
+  if (d.length < 10) return 'Telefone incompleto: informe DDD e número.';
+  if (d.length === 11 && d[2] !== '9') return 'Celular deve começar com 9 depois do DDD.';
+  return null;
+}
+
 function ModalObter({ fechar }) {
   const [f, setF] = useState({ nome: '', cpfCnpj: '', telefone: '', email: '' });
+  const [locais, setLocais] = useState({});
   const [ok, setOk] = useState('');
   const { enviando, erros, erro, enviar } = useEnvio();
-  const muda = (campo, filtro = (v) => v) => (e) => setF((x) => ({ ...x, [campo]: filtro(e.target.value) }));
-  const enviarForm = (e) => { e.preventDefault(); enviar(async () => setOk((await api('POST', '/conta/obter-senha', f)).mensagem)); };
+  const muda = (campo, filtro = (v) => v) => (e) => {
+    const valor = filtro(e.target.value);
+    setF((x) => ({ ...x, [campo]: valor }));
+    // corrige o erro na hora, se o campo ja estava marcado
+    if (locais[campo]) setLocais((x) => ({ ...x, [campo]: campo === 'email' ? erroEmail(valor) : erroTelefone(valor) }));
+  };
+  const conferir = (campo) => () => {
+    if (!f[campo]) return;
+    setLocais((x) => ({ ...x, [campo]: campo === 'email' ? erroEmail(f[campo]) : erroTelefone(f[campo]) }));
+  };
+  const enviarForm = (e) => {
+    e.preventDefault();
+    const agora = { telefone: erroTelefone(f.telefone), email: erroEmail(f.email) };
+    setLocais(agora);
+    if (agora.telefone || agora.email) {
+      document.getElementById(agora.telefone ? 'obt-tel' : 'obt-email')?.focus();
+      return;
+    }
+    enviar(async () => setOk((await api('POST', '/conta/obter-senha', { ...f, email: f.email.trim() })).mensagem));
+  };
+  const erroDe = (c) => locais[c] || erros[c];
   const erroGeral = erro && !Object.keys(erros).length;
   return (
-    <Modal titulo="Sou assinante, mas não tenho senha" subtitulo="Confira seus dados e enviaremos o acesso por e-mail." fechar={fechar}>
+    <Modal titulo="Sou assinante, mas não tenho senha" subtitulo="Informe seus dados e a Central de Assinaturas entrará em contato." fechar={fechar}>
       {ok ? <div className="space-y-4"><Aviso tipo="ok">{ok}</Aviso><button className={btn.pri} onClick={fechar}>Entendi</button></div> : (
         <form onSubmit={enviarForm} noValidate className="space-y-4">
           {erroGeral && <Aviso>{erro}</Aviso>}
@@ -532,13 +577,14 @@ function ModalObter({ fechar }) {
             <CampoIcone icone={ShieldCheck} id="obt-doc" value={f.cpfCnpj} onChange={muda('cpfCnpj', (v) => v.replace(/\D/g, ''))} maxLength={14}
               inputMode="numeric" autoComplete="off" erro={erros.cpfCnpj} />
           </Campo>
-          <Campo rotulo="Telefone" id="obt-tel" erro={erros.telefone}>
-            <CampoIcone icone={Phone} id="obt-tel" type="tel" value={f.telefone} onChange={muda('telefone')} maxLength={20}
-              autoComplete="tel" placeholder="(71) 99999-9999" erro={erros.telefone} />
+          <Campo rotulo="Telefone" id="obt-tel" erro={erroDe('telefone')} dica="Com DDD. Fixo ou celular.">
+            <CampoIcone icone={Phone} id="obt-tel" type="tel" inputMode="tel" value={f.telefone} onChange={muda('telefone', mascaraTelefone)}
+              onBlur={conferir('telefone')} maxLength={15} autoComplete="tel-national" placeholder="(71) 99999-9999" erro={erroDe('telefone')} />
           </Campo>
-          <Campo rotulo="E-mail" id="obt-email" erro={erros.email}>
-            <CampoIcone icone={Mail} id="obt-email" type="email" value={f.email} onChange={muda('email')} maxLength={50}
-              autoComplete="email" autoCapitalize="none" spellCheck={false} erro={erros.email} />
+          <Campo rotulo="E-mail" id="obt-email" erro={erroDe('email')}>
+            <CampoIcone icone={Mail} id="obt-email" type="email" inputMode="email" value={f.email} onChange={muda('email', (v) => v.replace(/\s/g, ''))}
+              onBlur={conferir('email')} maxLength={50} autoComplete="email" autoCapitalize="none" spellCheck={false}
+              placeholder="nome@provedor.com.br" erro={erroDe('email')} />
           </Campo>
           <button type="submit" className={btn.pri} disabled={enviando}>{enviando ? <><Girando />Enviando…</> : 'Solicitar acesso'}</button>
         </form>

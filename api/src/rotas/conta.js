@@ -2,20 +2,23 @@
 //
 //  - esqueci a senha: Holos esqueceuSenhaAssinante + registro em public.holos_logs;
 //  - alterar senha: Holos alteraSenhaAssinante;
-//  - obter senha: fica registrado em dados/solicitacoes.jsonl para a Central de Assinaturas tratar.
+//  - sou assinante sem senha: registro em public.holos_logs (reserva: dados/solicitacoes.jsonl).
 const fs = require('fs');
 const path = require('path');
 const express = require('express');
 const config = require('../config');
 const assinatura = require('../assinatura');
 const holosLog = require('../holosLog');
+const email = require('../email');
 const { criarLimitador } = require('../limitador');
 const { ErroHttp, rota, texto, senhaDe, validar, obrig, max, primeiro, ipDe } = require('../util');
 
 const r = express.Router();
 const limitador = criarLimitador(5, 60 * 60 * 1000);
 
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+// Mesma regra da tela: usuario@dominio.ext, sem espacos nem pontos seguidos
+const EMAIL = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/;
+const emailValido = (e) => EMAIL.test(e) && !/\.\./.test(e) && !/^\.|\.@|@\./.test(e);
 
 function cpfValido(c) {
   if (!/^\d{11}$/.test(c) || /^(\d)\1+$/.test(c)) return false;
@@ -68,7 +71,7 @@ r.post('/esqueci-senha', rota(async (req, res) => {
   }
   await holosLog.registrar({
     operacao: 'esqueceu a senha',
-    email: usuario,
+    login: usuario,
     novaSenha: resultado.novaSenha,
     mensagem: resultado.mensagem,
   });
@@ -107,13 +110,13 @@ r.post('/alterar-senha', rota(async (req, res) => {
     r2 = await assinatura.alterarSenha(usuario, senhaAtual, novaSenha);
   } catch (e) {
     await holosLog.registrar({
-      operacao: 'alteração', email: usuario, senhaAntiga: senhaAtual, novaSenha,
+      operacao: 'alteração', login: usuario, senhaAntiga: senhaAtual, novaSenha,
       mensagem: `Erro: ${e.causa || e.message}`,
     });
     throw e;
   }
   await holosLog.registrar({
-    operacao: 'alteração', email: usuario, senhaAntiga: senhaAtual, novaSenha, mensagem: r2.mensagem,
+    operacao: 'alteração', login: usuario, senhaAntiga: senhaAtual, novaSenha, mensagem: r2.mensagem,
   });
   console.info(`[conta] alteração de senha (${usuario}): ${r2.mensagem}`);
   if (!r2.alterada) {
@@ -128,18 +131,39 @@ r.post('/obter-senha', rota(async (req, res) => {
   const nome = texto(req.body.nome);
   const cpfCnpj = texto(req.body.cpfCnpj).replace(/\D/g, '');
   const telefone = texto(req.body.telefone);
-  const email = texto(req.body.email).toLowerCase();
+  const emailAssinante = texto(req.body.email).toLowerCase();
   validar({
     nome: primeiro(obrig(nome, 'o nome'), max(nome, 100, 'Nome')),
     cpfCnpj: primeiro(obrig(cpfCnpj, 'o CPF ou CNPJ'), max(cpfCnpj, 14, 'CPF/CNPJ'),
       cpfCnpjValido(cpfCnpj) ? null : 'CPF ou CNPJ inválido.'),
     telefone: primeiro(obrig(telefone, 'o telefone'), max(telefone, 20, 'Telefone'),
-      /^[\d()+\-\s]+$/.test(telefone) && telefone.replace(/\D/g, '').length >= 10 ? null : 'Telefone inválido (inclua o DDD).'),
-    email: primeiro(obrig(email, 'o e-mail'), max(email, 50, 'E-mail'), EMAIL.test(email) ? null : 'E-mail inválido.'),
+      /^[\d()+\-\s]+$/.test(telefone) && [10, 11].includes(telefone.replace(/\D/g, '').length)
+        ? null : 'Telefone inválido: informe DDD e número.'),
+    email: primeiro(obrig(emailAssinante, 'o e-mail'), max(emailAssinante, 50, 'E-mail'), emailValido(emailAssinante) ? null : 'E-mail inválido.'),
   });
   limitar(req, 'obter');
-  await registrarSolicitacao('obter-senha', { nome, cpfCnpj, telefone, email }, req);
-  res.json({ mensagem: 'Pedido recebido. A Central de Assinaturas vai conferir seus dados e enviar o acesso para o seu e-mail.' });
+  // 1) E-mail com a solicitacao para EMAIL_SOLICITACOES, pelo servidor ativo de servidor_email
+  let situacaoEmail;
+  try {
+    const m = email.modeloSolicitacaoSenha({ nome, documento: cpfCnpj, telefone, email: emailAssinante });
+    await email.enviar({ para: config.emailSolicitacoes, assunto: m.assunto, html: m.html, texto: m.texto });
+    situacaoEmail = `e-mail enviado para ${config.emailSolicitacoes}`;
+  } catch (e) {
+    situacaoEmail = `e-mail NÃO enviado: ${e.message}`;
+    console.error(`[email] ${situacaoEmail}`);
+  }
+  // 2) Grava em public.holos_logs; se o banco falhar, guarda no arquivo para o pedido nao se perder
+  const gravou = await holosLog.registrar({
+    operacao: 'sou assinante sem senha',
+    nome,
+    documento: cpfCnpj,
+    telefone,
+    email: emailAssinante,
+    mensagem: `Solicitação registrada pelo site; ${situacaoEmail}`,
+  });
+  if (!gravou) await registrarSolicitacao('obter-senha', { nome, cpfCnpj, telefone, email: emailAssinante, situacaoEmail }, req);
+  console.info(`[conta] sou assinante sem senha (${emailAssinante}): ${situacaoEmail}; ${gravou ? 'gravado em holos_logs' : 'gravado em dados/solicitacoes.jsonl'}`);
+  res.json({ mensagem: 'Pedido registrado. A Central de Assinaturas vai conferir seus dados e entrar em contato. Se preferir, ligue (71) 2886-1613.' });
 }));
 
 module.exports = r;

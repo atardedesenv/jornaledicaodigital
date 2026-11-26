@@ -111,7 +111,7 @@ Proteções:
 | `GET /api/edicao/acesso` | sim | `{url}` do leitor mFlip |
 | `POST /api/conta/esqueci-senha` | não | `{usuario}` (máx. 50) → Holos `esqueceuSenhaAssinante` + `public.holos_logs` |
 | `POST /api/conta/alterar-senha` | não | Holos `alteraSenhaAssinante` + `public.holos_logs` |
-| `POST /api/conta/obter-senha` | não | `{nome (100), cpfCnpj (14, com DV), telefone (20), email (50)}` |
+| `POST /api/conta/obter-senha` | não | `{nome (100), cpfCnpj (14, com DV), telefone (20), email (50)}` → `public.holos_logs` |
 
 ## Pendências
 
@@ -122,8 +122,25 @@ Proteções:
 
   ```sql
   ALTER TABLE public.holos_logs ADD COLUMN IF NOT EXISTS senha_antiga VARCHAR(30);
+  ALTER TABLE public.holos_logs ADD COLUMN IF NOT EXISTS login VARCHAR(100);
   ```
-- **Obter senha:** os pedidos ficam em `api/dados/solicitacoes.jsonl`, que contém dados pessoais.
+
+  A API lê as colunas da tabela ao iniciar e grava em todas que existirem (`operacao`, `login`, `email`, `senha_antiga`, `novasenha`, `mensagem`). O login vai para `login` e também para `email`.
+- **Sou assinante, mas não tenho senha:**
+  1. Envia o e-mail "Edição Digital - Solicitação de senha de acesso", com nome, CPF/CNPJ, telefone e e-mail, para `EMAIL_SOLICITACOES` (padrão: carloscarv.matos@gmail.com).
+  2. Usa o servidor SMTP da tabela `servidor_email` com `ativo = true`.
+  3. Grava em `public.holos_logs` a operação `sou assinante sem senha` com os dados. A `mensagem` informa se o e-mail foi enviado ou o erro.
+  4. Se o banco falhar, o pedido vai para `api/dados/solicitacoes.jsonl`.
+
+  Teste o servidor de e-mail com `npm run testar-email`.
+
+  ```sql
+  ALTER TABLE public.holos_logs ALTER COLUMN operacao TYPE VARCHAR(30);
+  ALTER TABLE public.holos_logs
+    ADD COLUMN IF NOT EXISTS nome VARCHAR(100),
+    ADD COLUMN IF NOT EXISTS documento VARCHAR(14),
+    ADD COLUMN IF NOT EXISTS telefone VARCHAR(20);
+  ```
 - **Capa do dia:** preencha `CAPA_URL`.
 - **App Android:** troque `APP_ANDROID_URL` pelo link direto.
 - **Pastas antigas:** `ponte-java/` não é mais usada e pode ser apagada. `referencia/` só serviu para leitura; ela tem credenciais, já está fora do Git e também pode ser apagada.
