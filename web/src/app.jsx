@@ -1,10 +1,9 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
-import { createPortal } from 'react-dom';
 import {
   User, Lock, Eye, EyeOff, KeyRound, Mail, Phone, MessageCircle, Twitter, Facebook,
   CalendarDays, X, Loader2, CircleCheck, CircleAlert, CircleHelp, Newspaper, Clock,
-  UserPlus, ShieldCheck, ZoomIn, Archive, Gift,
+  UserPlus, ShieldCheck, Archive, Gift,
 } from 'lucide-react';
 
 /* -------------------------------------------------------------------- API */
@@ -291,12 +290,10 @@ function CapaIlustrativa({ data }) {
 // Capa vinda do banco (GET /api/edicao/hoje).
 // Exibida pequena (ate 240 px) na proporcao real 3:5, sem cortar nem esticar. Com srcSet, o navegador
 // usa a 600x1000 em telas de alta densidade (fica nitida) e a 240x430 nas comuns (carrega rapido).
-// Clique amplia a imagem original (sem prefixo).
 function Vitrine({ edicao, carregando }) {
   const fontes = [edicao?.capa, edicao?.capaMenor].filter(Boolean);
   const [indice, setIndice] = useState(0);
   const [carregou, setCarregou] = useState(false);
-  const [ampliada, setAmpliada] = useState(false);
   useEffect(() => { setIndice(0); setCarregou(false); }, [edicao?.capa, edicao?.capaMenor]);
 
   const src = fontes[indice];
@@ -323,67 +320,23 @@ function Vitrine({ edicao, carregando }) {
             {carregando ? (
               <div className={moldura}><div className="h-full w-full animate-pulse bg-slate-200" /></div>
             ) : src ? (
-              <button type="button" onClick={() => carregou && setAmpliada(true)} disabled={!carregou}
-                className={`${moldura} group block cursor-zoom-in ${foco}`} aria-label={`Ampliar a capa de ${data}`}>
-                {!carregou && <span className="absolute inset-0 animate-pulse bg-slate-200" aria-hidden="true" />}
-                <img key={src} src={src} srcSet={srcSet} sizes="(min-width: 640px) 240px, 200px"
-                  width="600" height="1000" decoding="async" fetchpriority="high" referrerPolicy="no-referrer"
-                  alt={`Capa do jornal A TARDE de ${data}`}
-                  className={`h-full w-full object-contain transition duration-300 group-hover:scale-[1.02] ${carregou ? 'opacity-100' : 'opacity-0'}`}
-                  onLoad={() => setCarregou(true)}
-                  onError={() => { setCarregou(false); setIndice((n) => n + 1); }} />
-                {carregou && (
-                  <span className="absolute bottom-2 right-2 inline-flex items-center gap-1 rounded-full bg-marinho-900/80 px-2 py-1 text-[11px] font-medium text-white opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100">
-                    <ZoomIn size={13} aria-hidden="true" />Ampliar
-                  </span>
-                )}
-              </button>
+              <div className={moldura}>
+          {!carregou && <span className="absolute inset-0 animate-pulse bg-slate-200" aria-hidden="true" />}
+          <img key={src} src={src} srcSet={srcSet} sizes="(min-width: 640px) 240px, 200px"
+            width="600" height="1000" decoding="async" fetchpriority="high" referrerPolicy="no-referrer"
+            alt={`Capa do jornal A TARDE de ${data}`}
+            className={`h-full w-full object-contain transition-opacity duration-300 ${carregou ? 'opacity-100' : 'opacity-0'}`}
+            onLoad={() => setCarregou(true)}
+            onError={() => { setCarregou(false); setIndice((n) => n + 1); }} />
+        </div>
             ) : (
               <div className={moldura}><CapaIlustrativa data={edicao?.data} /></div>
             )}
           </div>
       </div>
       {!carregando && !src && <p className="mt-3 text-center text-xs text-slate-500">Imagem ilustrativa. Entre para ler a edição completa.</p>}
-      {!carregando && src && <p className="mt-3 text-center text-xs text-slate-500">Toque na capa para ampliar.</p>}
 
-      {ampliada && (
-        <CapaAmpliada fontes={[edicao.capaOriginal, edicao.capa, edicao.capaMenor].filter(Boolean)} data={data} fechar={() => setAmpliada(false)} />
-      )}
     </Card3D>
-  );
-}
-
-/** Capa em tamanho grande: tenta a original e cai para a 600x1000 se ela nao existir. */
-function CapaAmpliada({ fontes, data, fechar }) {
-  useEsc(fechar);
-  const [indice, setIndice] = useState(0);
-  const [carregou, setCarregou] = useState(false);
-  const fecharRef = useRef(null);
-  useEffect(() => {
-    const anterior = document.activeElement;
-    fecharRef.current?.focus();
-    document.body.style.overflow = 'hidden';
-    return () => { document.body.style.overflow = ''; anterior?.focus?.(); };
-  }, []);
-  const src = fontes[indice];
-  // Portal no <body>: dentro de um cartao 3D (com transform) o position:fixed nao cobriria a tela
-  return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-marinho-950/90 p-3 sm:p-6" role="dialog" aria-modal="true"
-      aria-label={`Capa de ${data}`} onMouseDown={(e) => e.target === e.currentTarget && fechar()}>
-      <button ref={fecharRef} type="button" onClick={fechar} aria-label="Fechar"
-        className={`absolute right-3 top-3 inline-flex h-11 w-11 items-center justify-center rounded-full bg-white/10 text-white hover:bg-white/20 ${foco}`}>
-        <X size={22} />
-      </button>
-      {!carregou && src && <Loader2 size={32} className="absolute animate-spin text-white/70" aria-hidden="true" />}
-      {src ? (
-        <img key={src} src={src} alt={`Capa do jornal A TARDE de ${data}`} referrerPolicy="no-referrer" decoding="async"
-          className={`max-h-[92vh] max-w-full rounded-sm bg-white object-contain shadow-2xl transition-opacity ${carregou ? 'opacity-100' : 'opacity-0'}`}
-          onLoad={() => setCarregou(true)} onError={() => { setCarregou(false); setIndice((n) => n + 1); }} />
-      ) : (
-        <p className="text-white">Não foi possível carregar a capa ampliada.</p>
-      )}
-    </div>,
-    document.body,
   );
 }
 
@@ -725,7 +678,15 @@ function Rodape() {
             {RODAPE.telefones.map(([rotulo, numero, Icone]) => (
               <div key={rotulo} className="flex items-center justify-between gap-3 py-2">
                 <dt className="flex items-center gap-2 text-white/60"><Icone size={15} aria-hidden="true" />{rotulo}</dt>
-                <dd><a href={tel(numero)} className={`font-medium text-white ${foco} rounded hover:underline`}>{numero}</a></dd>
+                <dd>
+                  {rotulo === 'WhatsApp' ? (
+                    // So o WhatsApp abre algo: a conversa no WhatsApp (app ou WhatsApp Web)
+                    <a href={`https://wa.me/55${numero.replace(/\D/g, '')}`} target="_blank" rel="noopener"
+                      className={`font-medium text-white ${foco} rounded hover:underline`}>{numero}</a>
+                  ) : (
+                    <span className="font-medium text-white">{numero}</span>
+                  )}
+                </dd>
               </div>
             ))}
           </dl>
