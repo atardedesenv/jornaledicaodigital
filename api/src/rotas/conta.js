@@ -10,6 +10,7 @@ const config = require('../config');
 const assinatura = require('../assinatura');
 const holosLog = require('../holosLog');
 const email = require('../email');
+const listaEmail = require('../listaEmail');
 const { criarLimitador } = require('../limitador');
 const { ErroHttp, rota, texto, senhaDe, validar, obrig, max, primeiro, ipDe } = require('../util');
 
@@ -142,15 +143,28 @@ r.post('/obter-senha', rota(async (req, res) => {
     email: primeiro(obrig(emailAssinante, 'o e-mail'), max(emailAssinante, 50, 'E-mail'), emailValido(emailAssinante) ? null : 'E-mail inválido.'),
   });
   limitar(req, 'obter');
-  // 1) E-mail com a solicitacao para EMAIL_SOLICITACOES, pelo servidor ativo de servidor_email
-  let situacaoEmail;
+  // 1) Destinatarios: e-mails ativos do grupo em lista_email; se nao houver, usa EMAIL_SOLICITACOES
+  let destinos = [];
   try {
-    const m = email.modeloSolicitacaoSenha({ nome, documento: cpfCnpj, telefone, email: emailAssinante });
-    await email.enviar({ para: config.emailSolicitacoes, assunto: m.assunto, html: m.html, texto: m.texto });
-    situacaoEmail = `e-mail enviado para ${config.emailSolicitacoes}`;
+    destinos = await listaEmail.destinatarios(config.grupoSolicitacao);
   } catch (e) {
-    situacaoEmail = `e-mail NÃO enviado: ${e.message}`;
+    console.error(`[lista_email] ${e.message}`);
+  }
+  if (!destinos.length && config.emailSolicitacoes) destinos = [config.emailSolicitacoes];
+  // 2) Envia a solicitacao pelo servidor ativo de servidor_email
+  let situacaoEmail;
+  if (!destinos.length) {
+    situacaoEmail = 'e-mail NÃO enviado: sem destinatário (lista_email vazia e EMAIL_SOLICITACOES não configurado)';
     console.error(`[email] ${situacaoEmail}`);
+  } else {
+    try {
+      const m = email.modeloSolicitacaoSenha({ nome, documento: cpfCnpj, telefone, email: emailAssinante });
+      await email.enviar({ para: destinos, assunto: m.assunto, html: m.html, texto: m.texto });
+      situacaoEmail = `e-mail enviado para ${destinos.length} destinatário(s)`;
+    } catch (e) {
+      situacaoEmail = `e-mail NÃO enviado: ${e.message}`;
+      console.error(`[email] ${situacaoEmail}`);
+    }
   }
   // 2) Grava em public.holos_logs; se o banco falhar, guarda no arquivo para o pedido nao se perder
   const gravou = await holosLog.registrar({

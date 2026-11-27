@@ -127,12 +127,18 @@ Proteções:
 
   A API lê as colunas da tabela ao iniciar e grava em todas que existirem (`operacao`, `login`, `email`, `senha_antiga`, `novasenha`, `mensagem`). O login vai para `login` e também para `email`.
 - **Sou assinante, mas não tenho senha:**
-  1. Envia o e-mail "Edição Digital - Solicitação de senha de acesso", com nome, CPF/CNPJ, telefone e e-mail, para `EMAIL_SOLICITACOES` (padrão: carloscarv.matos@gmail.com).
-  2. Usa o servidor SMTP da tabela `servidor_email` com `ativo = true`.
+  1. Monta a lista de destinatários: e-mails ativos da tabela `lista_email` do grupo `GRUPO_SOLICITACAO` (padrão 1). Se a lista vier vazia, usa `EMAIL_SOLICITACOES` como reserva.
+  2. Envia o e-mail "Edição Digital - Solicitação de senha de acesso" (nome, CPF/CNPJ, telefone e e-mail) para esses destinatários, pelo servidor SMTP da tabela `servidor_email` com `ativo = true`.
   3. Grava em `public.holos_logs` a operação `sou assinante sem senha` com os dados. A `mensagem` informa se o e-mail foi enviado ou o erro.
   4. Se o banco falhar, o pedido vai para `api/dados/solicitacoes.jsonl`.
 
-  Teste o servidor de e-mail com `npm run testar-email`.
+  Teste o servidor de e-mail com `npm run testar-email`. Libere a leitura da lista para o usuário da API:
+
+  ```sql
+  GRANT SELECT ON lista_email TO consulta;
+  ```
+
+  A API reconhece o e-mail na coluna `email` e aceita, para ativo/grupo, nomes como `ativo`/`flag_ativo` e `grupo`/`grupo_id`. Ao iniciar, a janela mostra quais colunas foram usadas.
 
   ```sql
   ALTER TABLE public.holos_logs ALTER COLUMN operacao TYPE VARCHAR(30);

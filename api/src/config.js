@@ -78,6 +78,7 @@ module.exports = {
   // E-mail: servidor SMTP vem da tabela servidor_email (ativo = true)
   emailSolicitacoes: txt('EMAIL_SOLICITACOES', 'carloscarv.matos@gmail.com'),
   emailRemetente: txt('EMAIL_REMETENTE'), // usado se servidor_email nao tiver remetente
+  grupoSolicitacao: Number(process.env.GRUPO_SOLICITACAO || 1), // grupo de lista_email p/ as solicitacoes
   corsOrigens: txt('CORS_ORIGENS').split(',').map((s) => s.trim()).filter(Boolean),
   // Tela React ja compilada (web/dist)
   pastaWeb: process.env.PASTA_WEB || path.join(__dirname, '..', '..', 'web', 'dist'),
