@@ -35,6 +35,7 @@ app.get('/api/saude', (req, res) => res.json({ ok: true, modo: config.modo }));
 app.use('/api/auth', auth.router);
 app.use('/api/edicao', require('./rotas/edicao'));
 app.use('/api/conta', require('./rotas/conta'));
+app.use('/api/educacao', require('./rotas/educacao'));
 app.use('/api', (req, res) => res.status(404).json({ erro: 'Rota não encontrada.' }));
 app.use(tratarErro);
 

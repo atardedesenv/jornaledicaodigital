@@ -101,6 +101,23 @@ Proteções:
 - A mesma mensagem para usuário inexistente, senha errada e assinatura inativa.
 - A senha nunca vai para os logs.
 
+## Edição Digital da Educação (SSO ConectaEdu)
+
+Entrada dos alunos da rede municipal pelo ConectaEdu da Prefeitura de Salvador, equivalente ao `callback-sso` do `servicoatarde`.
+
+```
+GET /api/educacao/callback-sso?api_token=XXXX
+```
+
+1. **Sem token** → redireciona (303) para o portal da Prefeitura (`EDUCACAO_URL_ERRO`).
+2. **Valida o token** na Prefeitura: `GET EDUCACAO_VERIFICAR_URL` com `Authorization: Bearer <token>`.
+3. **Token válido** (HTTP 200) → gera a chave do leitor para a conta compartilhada `EDUCACAO_LOGIN_LEITOR` (padrão `SUPORTE`) no mFlip e redireciona (303) para o leitor.
+4. **Token inválido ou leitor indisponível** → redireciona para o portal da Prefeitura.
+
+Cada etapa é registrada em `public.holos_logs` com operação `educacao sso` (nome e e-mail da escola, e a mensagem: `SUCESSO`, `NÃO AUTORIZADO`, etc.).
+
+Configure no ConectaEdu a URL de retorno apontando para `.../api/educacao/callback-sso`.
+
 ## Rotas da API
 
 | Rota | Login | O que faz |
@@ -109,6 +126,7 @@ Proteções:
 | `POST /api/auth/login` | não | `{login, senha, lembrar}` → `{token, usuario}` |
 | `GET /api/auth/eu` | sim | Confere se o token ainda vale |
 | `GET /api/edicao/acesso` | sim | `{url}` do leitor mFlip |
+| `GET /api/educacao/callback-sso` | não | SSO ConectaEdu: valida `api_token` e redireciona ao leitor |
 | `POST /api/conta/esqueci-senha` | não | `{usuario}` (máx. 50) → Holos `esqueceuSenhaAssinante` + `public.holos_logs` |
 | `POST /api/conta/alterar-senha` | não | Holos `alteraSenhaAssinante` + `public.holos_logs` |
 | `POST /api/conta/obter-senha` | não | `{nome (100), cpfCnpj (14, com DV), telefone (20), email (50)}` → `public.holos_logs` |

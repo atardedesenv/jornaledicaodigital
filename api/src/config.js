@@ -79,6 +79,15 @@ module.exports = {
   emailSolicitacoes: txt('EMAIL_SOLICITACOES', 'carloscarv.matos@gmail.com'),
   emailRemetente: txt('EMAIL_REMETENTE'), // usado se servidor_email nao tiver remetente
   grupoSolicitacao: Number(process.env.GRUPO_SOLICITACAO || 1), // grupo de lista_email p/ as solicitacoes
+  // Edicao Digital da Educacao (SSO ConectaEdu / Prefeitura de Salvador)
+  educacao: {
+    verificarUrl: txt('EDUCACAO_VERIFICAR_URL', 'https://conectaedu-educacao.salvador.ba.gov.br/api/verificar'),
+    urlErro: txt('EDUCACAO_URL_ERRO', 'https://conectaedu-educacao.salvador.ba.gov.br/?sistemas=atarde'),
+    // Conta compartilhada da educacao, autenticada na Holos (como o SUPORTE do servicoatarde)
+    login: txt('EDUCACAO_LOGIN', 'SUPORTE'),
+    senha: txt('EDUCACAO_SENHA'),
+    timeoutMs: Number(process.env.EDUCACAO_TIMEOUT_MS || 20000),
+  },
   corsOrigens: txt('CORS_ORIGENS').split(',').map((s) => s.trim()).filter(Boolean),
   // Tela React ja compilada (web/dist)
   pastaWeb: process.env.PASTA_WEB || path.join(__dirname, '..', '..', 'web', 'dist'),
