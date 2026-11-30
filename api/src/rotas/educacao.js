@@ -12,13 +12,13 @@ const express = require('express');
 const config = require('../config');
 const educacao = require('../educacao');
 const assinatura = require('../assinatura');
-const governoLog = require('../governoLog');
+const educacaoLog = require('../educacaoLog');
 const { rota, texto } = require('../util');
 
 const r = express.Router();
 
 async function registrar({ token, escola, mensagem, valido = false, codigoRetorno }) {
-  await governoLog.registrar({
+  await educacaoLog.registrar({
     token: token || 'ACESSO SEM TOKEN',
     nome: escola?.nome || null,
     email: escola?.email || null,
@@ -61,7 +61,10 @@ r.get('/callback-sso', rota(async (req, res) => {
   }
 
   await registrar({ token, escola: v.escola, mensagem: 'SUCESSO', valido: true, codigoRetorno: v.escola?.id || 200 });
-  return res.redirect(303, config.leitorUrl + resultado.chave);
+  const base = config.educacao.leitorUrl || config.leitorUrl;
+  const urlLeitor = base + resultado.chave;
+  console.info(`[educacao] SUCESSO (login ${config.educacao.login}) -> ${urlLeitor}`);
+  return res.redirect(303, urlLeitor);
 }));
 
 module.exports = r;

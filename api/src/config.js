@@ -86,6 +86,8 @@ module.exports = {
     // Conta compartilhada da educacao, autenticada na Holos (como o SUPORTE do servicoatarde)
     login: txt('EDUCACAO_LOGIN', 'SUPORTE'),
     senha: txt('EDUCACAO_SENHA'),
+    // URL do leitor da educacao (vazio = usa o mesmo LEITOR_URL da edicao normal, como no sistema antigo)
+    leitorUrl: txt('EDUCACAO_LEITOR_URL'),
     timeoutMs: Number(process.env.EDUCACAO_TIMEOUT_MS || 20000),
   },
   corsOrigens: txt('CORS_ORIGENS').split(',').map((s) => s.trim()).filter(Boolean),
